@@ -17,16 +17,20 @@ Histograms appear on the wire as three series (`_bucket`, `_sum` and `_count`).
 | `sorovista_poll_duration_seconds` | histogram | none | standalone | Wall-clock duration of a single poll cycle. A cycle that slows down without failing shows up here before it shows up as lag. |
 | `sorovista_ingest_lag_ledgers` | gauge | none | standalone | How far the stored resume point trails the chain tip, in ledgers. It is the direct measure of how much history an instance is missing. |
 | `sorovista_events_ingested_total` | counter | none | standalone | Contract events received from the RPC and written to the store. Re-reading an overlapping ledger range does not double-count what was already stored. |
+| `sorovista_events_pruned_total` | counter | none | standalone | Stored contract events deleted by the retention sweeper. |
 | `sorovista_seconds_since_last_poll` | gauge | none | standalone | Seconds since the ingester last completed a cycle. It grows without bound when polling has stopped, which makes it the simplest stall signal. |
 | `sorovista_http_request_duration_seconds` | histogram | `route`, `method`, `status` | both | HTTP request duration, bucketed with Prometheus's default buckets. |
+| `sorovista_http_rate_limited_total` | counter | none | both | Requests rejected by the per-client rate limiter. Only increments when `RATE_LIMIT_RPS` and `RATE_LIMIT_BURST` are set. |
 
-The four ingest metrics are meaningful only in standalone mode. Upstream mode
+The six ingest metrics are meaningful only in standalone mode. Upstream mode
 runs no ingester, so they stay at zero; treat that as "not applicable" rather
-than as an outage. The HTTP duration metric is populated in both modes.
+than as an outage. The HTTP duration and rate-limit metrics are populated in
+both modes.
 
 ## Labels
 
-`outcome` on `sorovista_polls_total` is a closed set: `ok` or `error`.
+`outcome` on `sorovista_polls_total` is a closed set: `ok` or `error`. The
+events-pruned and rate-limited counters have no labels.
 
 `sorovista_http_request_duration_seconds` is labelled by the **matched route
 pattern** (for example `/api/events/{id}`), not the raw request path. That is
@@ -75,4 +79,10 @@ Request latency by route, using the histogram's buckets:
 ```promql
 histogram_quantile(0.95,
   sum by (route) (rate(sorovista_http_request_duration_seconds_bucket[5m])))
+```
+
+Rate-limited requests per second over the last five minutes (non-zero only when the rate limiter is enabled):
+
+```promql
+rate(sorovista_http_rate_limited_total[5m])
 ```

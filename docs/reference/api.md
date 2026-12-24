@@ -23,6 +23,23 @@ Sample response (`200 OK`):
 }
 ```
 
+### `GET /api/version`
+Build information: `version`, `commit`, and `build_date`, as returned from `buildinfo.Info`. The values are baked in at build time via `-ldflags`; a plain `go build` or `go run` reports the defaults (`dev`, `none`, `unknown`).
+
+```bash
+curl http://localhost:8080/api/version
+```
+
+Sample response (`200 OK`):
+
+```json
+{
+  "version": "v1.2.3",
+  "commit": "a1b2c3d",
+  "build_date": "2026-11-20T10:00:00Z"
+}
+```
+
 ### `GET /api/stats`
 Overview counters: total contracts seen, total events, `first_ledger`, `last_ledger`, and an event-type breakdown (`type_breakdown`).
 
@@ -172,6 +189,41 @@ Both endpoints return the same `BucketSeries` shape. Each bucket is the number o
   "approximate": false
 }
 ```
+
+## Export
+
+### `GET /api/events/export`
+Stream the global event feed as CSV or NDJSON, newest first. Accepts the same filters as `GET /api/events` (`contract_id`, `type`, `tx_hash`, `topic`, `from_ledger`, `to_ledger`, `successful`), plus `format` (`csv` or `ndjson`, default `csv`) and `cursor` to resume.
+
+The shared export parameters, CSV columns, response headers, streaming behavior, and the 100,000-row cap are described in [Export parameters and behavior](#export-parameters-and-behavior).
+
+```bash
+curl -sN 'http://localhost:8080/api/events/export?format=ndjson&topic=transfer'
+```
+
+### `GET /api/contracts/{id}/events/export`
+Stream one contract's events as CSV or NDJSON, newest first. The contract ID comes from the `{id}` path and must be a valid contract ID; an invalid ID returns `400 Bad Request`. The contract is fixed by the path, so a `contract_id` query value is not needed.
+
+The download filename is scoped to the contract (`sorovista-<contractID>-events.csv` or `.ndjson`). All other parameters, the 100,000-row cap, format selection, filters, and cursor behavior are shared with the global export; see [Export parameters and behavior](#export-parameters-and-behavior).
+
+```bash
+CONTRACT_ID='CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC'
+curl -OJ "http://localhost:8080/api/contracts/${CONTRACT_ID}/events/export?format=csv"
+```
+
+### Export parameters and behavior
+
+Both export routes share these parameters and behavior:
+
+- **`format`:** `csv` (default) or `ndjson`. Any other value returns `400 Bad Request`. Format is a query parameter rather than an `Accept` header so URLs stay easy to paste into a browser, `curl`, or a spreadsheet import.
+- **Filters:** the same filters as the matching JSON endpoint (`type`, `tx_hash`, `topic`, `from_ledger`, `to_ledger`, `successful`). Invalid filter values return `400 Bad Request` before any bytes are sent.
+- **`cursor`:** resumes from a previous page's `next_cursor`. `limit` is ignored because an export covers the full result.
+- **Cap:** a single export stops at **100,000 rows**. Narrow the filters or use the JSON API for more history.
+- **CSV:** `text/csv; charset=utf-8` with a header row and the stable columns `id`, `contract_id`, `ledger`, `type`, `tx_hash`, `tx_index`, `op_index`, `in_successful_call`, `topics`, `value`, `ledger_closed_at`, and `created_at`. `topics` and `value` are JSON documents inside one cell.
+- **NDJSON:** `application/x-ndjson`, one annotated event object per line, with no enclosing array or commas.
+- **Download filename:** an `attachment` `Content-Disposition` header. The global export uses `sorovista-events.<format>`; the contract-scoped export uses `sorovista-<contractID>-events.<format>`.
+- **Streaming:** rows are flushed periodically. If the backend fails mid-stream, the response ends with a **truncated file** containing complete rows only and no final marker.
+- **Upstream mode:** exports work against SoroTrail too, but a large export costs many upstream requests. Prefer a ledger range or a contract scope for large exports.
 
 ## Event responses and the token annotation
 
