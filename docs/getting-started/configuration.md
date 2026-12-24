@@ -21,6 +21,7 @@ All configuration is via environment variables. With Docker Compose, set them in
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector endpoint used when tracing is enabled. |
 | `OTEL_SAMPLE_RATE` | `0.1` | Fraction of traces to sample, from `0` to `1`. |
 | `OTEL_SERVICE_NAME` | `sorovista` | Service name reported with exported traces. |
+| `RATE_LIMIT_TRUSTED_PROXY` | `false` | Trust `X-Forwarded-For` for per-client API rate-limit keys. |
 
 SoroVista validates configuration at startup: if `SOURCE_MODE=rpc` but `DATABASE_URL` is missing, or `SOURCE_MODE=sorotrail` but `SOROTRAIL_URL` is missing, it fails fast with a clear message rather than starting in a broken state.
 
@@ -32,6 +33,10 @@ SoroVista validates configuration at startup: if `SOURCE_MODE=rpc` but `DATABASE
 - `OTEL_SERVICE_NAME=sorovista` names this service in exported traces.
 
 See [Tracing](../operations/deployment.md#tracing) for collector setup and operational details.
+
+## Trusted proxies for API rate limiting
+
+`RATE_LIMIT_TRUSTED_PROXY=false` by default. When enabled, the limiter uses the first entry of `X-Forwarded-For` as the client key instead of the connection address. Enable it only behind a load balancer or reverse proxy that overwrites this header for every request. If clients can reach SoroVista directly while this setting is enabled, they can spoof `X-Forwarded-For` and evade the per-client limit.
 
 ### `RETENTION_LEDGERS` vs `EVENT_RETENTION`
 
